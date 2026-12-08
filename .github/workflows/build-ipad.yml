@@ -25,7 +25,7 @@ jobs:
     # with "not acquired by Runner" without building: then switch to the other
     # kind (macos-15 <-> macos-15-intel; Intel is being retired, so it's scarce).
     # Either kind builds the same iPad app.
-    runs-on: macos-15
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: ipad
