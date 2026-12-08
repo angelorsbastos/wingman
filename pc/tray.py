@@ -16,6 +16,7 @@ import threading
 import time
 
 import paths  # noqa: E402
+import startup  # noqa: E402
 
 if sys.argv[1:2] == ["--send"]:
     import sendfile
@@ -86,6 +87,8 @@ def main():
             items.append(pystray.MenuItem(f"{name} ({kind}, {how})", pystray.Menu(
                 pystray.MenuItem("Disconnect", disconnect_action(key)))))
         items += [pystray.Menu.SEPARATOR,
+                  pystray.MenuItem("Start with Windows", lambda: startup.set_enabled(not startup.is_enabled()),
+                                   checked=lambda _item: startup.is_enabled()),
                   pystray.MenuItem("Open log", lambda: os.startfile(LOG)),
                   pystray.MenuItem("Quit", quit_hub)]
         return items

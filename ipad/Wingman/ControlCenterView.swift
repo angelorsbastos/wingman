@@ -16,6 +16,9 @@ struct ControlCenterView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: isPhone ? 14 : 18) {
             header
+            if AppExpiry.needsWarning {
+                expiryBanner
+            }
             if isPhone {
                 GeometryReader { geometry in
                     ScrollView(showsIndicators: false) {
@@ -55,6 +58,21 @@ struct ControlCenterView: View {
             }
             .preferredColorScheme(.dark)
         }
+    }
+
+    /// SideStore's 7 days are nearly up: say so before Wingman stops opening.
+    private var expiryBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "clock.badge.exclamationmark")
+            Text("Wingman stops opening \(AppExpiry.remainingText). Connect LocalDevVPN, open SideStore "
+                 + "and tap Refresh All.")
+                .font(.callout.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Theme.onText)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.warm))
     }
 
     // MARK: header

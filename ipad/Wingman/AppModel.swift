@@ -25,6 +25,9 @@ let isPhone = UIDevice.current.userInterfaceIdiom == .phone
 /// App state, shared by all screens. Published properties change on the main thread only.
 final class AppModel: ObservableObject {
     @Published var connected = false
+    /// Whether Wingman starts with Windows on the laptop (nil until it says).
+    @Published var laptopStartsWithWindows: Bool?
+    private let keepAlive = KeepAlive()
     /// The playing song's cover from the laptop, for the Dock's album background.
     @Published var artwork: UIImage?
     /// The Connect card's progress: nil until Connect is tapped (or a way set to
@@ -173,6 +176,10 @@ final class AppModel: ObservableObject {
                 }
                 self.updateControlsWatch()
                 self.sendPrefs()
+                // the laptop shows a note too when this copy is about to expire
+                if let expiry = AppExpiry.date {
+                    self.server.send(json: ["type": "expiry", "date": expiry.timeIntervalSince1970])
+                }
                 if !self.sharedWhileAway.isEmpty {
                     self.files.send(self.sharedWhileAway)
                     self.sharedWhileAway.removeAll()
@@ -583,7 +590,28 @@ final class AppModel: ObservableObject {
     }
 
     /// The app is in front again (SceneDelegate).
+    func setStartWithWindows(_ on: Bool) {
+        laptopStartsWithWindows = on
+        server.send(json: ["type": "start_with_windows", "on": on])
+    }
+
+    /// Wingman went to the background: with "Stay connected in the background"
+    /// on, keep it running (and the laptop connected) with silent audio.
+    func appEnteredBackground() {
+        if Prefs.stayConnectedValue && connected {
+            keepAlive.start()
+        }
+    }
+
     func appBecameActive() {
+        keepAlive.stop()
+        AppExpiry.scheduleReminders()
+        // back after iOS froze the app: show the reconnecting straight away
+        // (the laptop retries by itself) instead of a bare "Not connected"
+        if !connected && connectStage == nil {
+            let automatic = [Transport.usb, .wifi, .remote].contains { Prefs.connectMode($0) == "auto" }
+            if wantsConnection || automatic { startLooking() }
+        }
         refreshNetworkInfo()  // e.g. joined another Wi-Fi meanwhile
         collectOutbox()  // shared while the app couldn't be opened
         sendClipboardIfChanged()
@@ -689,10 +717,13 @@ final class AppModel: ObservableObject {
                 self.shortcuts = message.shortcuts ?? []
                 self.laptopName = message.laptopName ?? self.laptopName
                 self.laptopInput = message.laptopInput ?? false
+                self.laptopStartsWithWindows = message.startWithWindows
                 self.saveWidgetSnapshot()
                 self.performPendingLink()  // a widget's shortcut waits for the shortcut list
             case "laptop_input":
                 self.laptopInput = message.on ?? false
+            case "start_with_windows":
+                self.laptopStartsWithWindows = message.on
             case "apps":
                 self.laptopApps = message.apps ?? []
             case "app_icon":

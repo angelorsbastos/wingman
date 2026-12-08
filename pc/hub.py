@@ -28,7 +28,8 @@ Wire format, both directions: [u8 type][u32 big-endian length][payload]
                     laptop_input {on} (switch Ctrl+Alt+I from the device),
                     prefs {extend_scale: 175/200/225, quality: smooth/balanced/sharp},
                     timer_done (the Dock's timer ran out: indicator and sound here),
-                    sound {on} (play the laptop's sound on the iPad, see audio.py)
+                    sound {on} (play the laptop's sound on the iPad, see audio.py),
+                    start_with_windows {on} (-> start_with_windows {on}: the state now)
     laptop -> iPad: hello {shortcuts, laptop_name, laptop_input} (also after save_shortcuts),
                     bye (Disconnect chosen in the tray menu: the device stops asking to connect),
                     laptop_input {on} (Ctrl+Alt+I switched), apps {apps: [{name, open}]},
@@ -69,6 +70,7 @@ import monitors
 import nowplaying
 import osd
 import secure
+import startup
 import stats
 import tailnet
 import usbmux
@@ -84,6 +86,8 @@ MSG_AUDIO = 4
 BIT_RATE = {"usb": 15_000_000, "wifi": 8_000_000, "remote": 5_000_000}  # remote: home upload
 WIFI_PAIRING_RETRY = 60  # seconds before offering pairing again after a cancel
 REMOTE_RETRY = 15  # seconds between attempts to reach the iPad through Tailscale
+RECENT_RETRY = 3   # ...but soon after a device dropped (app left, then back): quickly
+RECENT_WINDOW = 15 * 60
 IPAD_WIFI_PORT = 7001  # the iPad's encrypted port (Bonjour tells it on the local network)
 IPAD_SIZE = (2360, 1640)  # iPad 10 screen; offered once ipad-resolution.reg is imported
 # Windows scale for the Extend screen. 200% shows things at the size iPadOS itself
@@ -481,7 +485,7 @@ def handle(session):
     by_id = {s["id"]: s for s in shortcuts}
     # the whole definitions: the iPad edits them (save_shortcuts)
     session.send_json({"type": "hello", "shortcuts": shortcuts, "laptop_name": socket.gethostname(),
-                       "laptop_input": ipad_control.is_active()})
+                       "laptop_input": ipad_control.is_active(), "start_with_windows": startup.is_enabled()})
     threading.Thread(target=send_now_playing, args=(session,), daemon=True).start()
 
     clip = ClipboardSync(session)
@@ -664,6 +668,19 @@ def handle(session):
                 actions.media(msg["action"])
                 if msg["action"] in MEDIA_NOTES:
                     osd.show(*MEDIA_NOTES[msg["action"]])
+            elif kind == "expiry":  # when this device's copy of Wingman stops opening (SideStore)
+                left = float(msg.get("date", 0)) - time.time()
+                if 0 < left < 2 * 86400:
+                    days = left / 86400
+                    when = "today" if days < 1 else "tomorrow" if days < 2 else f"in {days:.0f} days"
+                    print(f"{session.name}: Wingman expires {when}")
+                    osd.show("timer", f"{session.name}: refresh Wingman in SideStore, it expires {when}")
+            elif kind == "start_with_windows":  # the app's Settings > Laptop switch
+                try:
+                    startup.set_enabled(bool(msg.get("on")))
+                except OSError as e:
+                    print(f"start with Windows: couldn't change it: {e}")
+                session.send_json({"type": "start_with_windows", "on": startup.is_enabled()})
             elif kind == "save_shortcuts":
                 try:
                     # an app, file or folder gets its own icon, unless the iPad chose a symbol ("")
@@ -751,6 +768,7 @@ class Devices:
         self.remote_ids = {}     # Tailscale address -> device id, learned on the first try
         self.paused_until = {}   # device id or "remote <address>" -> time (pairing/retry back-off)
         self.asking = {}         # connection key -> (device name, when), waiting for a tap on Connect
+        self.dropped = {}        # connection key -> when a connection that worked ended
 
     def claim(self, device_id, session):
         with self.lock:
@@ -828,7 +846,8 @@ def find_devices(devices, busy, on_status, browser):
         if key in busy or (known and devices.claimed(known)) \
                 or devices.paused_until.get(key, 0) > time.time():
             continue  # connected another way, or just failed: don't retry every second
-        devices.paused_until[key] = time.time() + REMOTE_RETRY
+        recently = time.time() - devices.dropped.get(key, 0) < RECENT_WINDOW
+        devices.paused_until[key] = time.time() + (RECENT_RETRY if recently else REMOTE_RETRY)
         try:
             sock = socket.create_connection((peer["address"], IPAD_WIFI_PORT), timeout=5)
         except OSError as e:
@@ -1003,6 +1022,7 @@ def run(stop, on_status=print):
                         live.pop(key, None)
                     if getattr(session, "ready", False):
                         on_status(f"{session.name} disconnected.")
+                        devices.dropped[key] = time.time()  # likely back soon: retry quickly
                         shown = None
             new, reason = find_devices(devices, set(running), on_status, browser)
             for session in new:

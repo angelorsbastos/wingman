@@ -117,6 +117,7 @@ struct LaptopMessage: Decodable {
     let shortcuts: [Shortcut]?
     let laptopName: String?
     let laptopInput: Bool?
+    let startWithWindows: Bool?  // hello, start_with_windows
     let on: Bool?  // laptop_input
     let open: String?  // app_icon: which app (its png is in `png`)
     let apps: [LaptopApp]?

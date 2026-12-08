@@ -47,6 +47,7 @@ UsedUserAreasWarning=no
 Name: "desktopicon"; Description: "Put Wingman on the desktop"
 Name: "sendto"; Description: "Add ""Send to > iPad (Wingman)"" to Explorer's right-click menu"
 Name: "ipadres"; Description: "Add the iPad 10's screen size (2360 x 1640) for Extend"; Flags: unchecked
+Name: "startup"; Description: "Start Wingman when Windows starts (change it later in the tray menu)"; Flags: unchecked
 
 [Files]
 Source: "{#Dist}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -61,6 +62,8 @@ Name: "{usersendto}\iPad (Wingman)"; Filename: "{app}\Wingman.exe"; Parameters: 
 Root: HKLM; Subkey: "SOFTWARE\Parsec\vdd\0"; ValueType: dword; ValueName: "width"; ValueData: "2360"; Tasks: ipadres
 Root: HKLM; Subkey: "SOFTWARE\Parsec\vdd\0"; ValueType: dword; ValueName: "height"; ValueData: "1640"; Tasks: ipadres
 Root: HKLM; Subkey: "SOFTWARE\Parsec\vdd\0"; ValueType: dword; ValueName: "hz"; ValueData: "60"; Tasks: ipadres
+; start at sign-in: the same entry the tray menu's "Start with Windows" switches (pc\startup.py)
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Wingman"; ValueData: """{app}\Wingman.exe"""; Tasks: startup; Flags: uninsdeletevalue
 
 [Run]
 ; let Wingman find the iPad on home Wi-Fi without a firewall pop-up (private networks only)

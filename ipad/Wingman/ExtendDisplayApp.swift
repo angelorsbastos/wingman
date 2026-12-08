@@ -48,6 +48,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if !files.isEmpty { model.openShared(files) }
     }
 
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        model.appEnteredBackground()
+    }
+
     func sceneDidBecomeActive(_ scene: UIScene) {
         model.appBecameActive()
     }

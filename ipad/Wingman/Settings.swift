@@ -28,6 +28,7 @@ enum Prefs {
     // general
     static let haptics = "general.haptics"
     static let keyClicks = "keyboard.clicks"
+    static let stayConnected = "connection.stayInBackground"
     static let quickButton = "general.quickButton"
 
     private static func value<T>(_ key: String, _ fallback: T) -> T {
@@ -57,6 +58,7 @@ enum Prefs {
     static var dockFadeSeconds: Double { value(dockFade, 6.0) }
     static var hapticsOn: Bool { value(haptics, true) }
     static var keyClicksOn: Bool { value(keyClicks, true) }
+    static var stayConnectedValue: Bool { value(stayConnected, false) }
 
     /// May the laptop connect this way at all (automatically or on a tap)?
     static func allows(_ transport: Transport) -> Bool {
@@ -97,6 +99,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.dockFade) private var dockFade = 6.0
     @AppStorage(Prefs.haptics) private var haptics = true
     @AppStorage(Prefs.keyClicks) private var keyClicks = true
+    @AppStorage(Prefs.stayConnected) private var stayConnected = false
     @AppStorage(Prefs.quickButton) private var quickButton = true
     @State private var showingDetails = false
 
@@ -108,12 +111,15 @@ struct SettingsView: View {
                     modePicker("Cable", icon: "cable.connector", selection: $cableMode)
                     modePicker("Wi-Fi", icon: "wifi", selection: $wifiMode)
                     modePicker("Tailscale (away)", icon: "globe", selection: $remoteMode)
+                    Toggle("Stay connected in the background", isOn: $stayConnected)
                     Button("Connection details") { showingDetails = true }
                 } header: {
                     Text("Connection")
                 } footer: {
                     Text("Automatic connects by itself. Ask waits until you tap Connect on the home "
-                         + "screen. With several ways available, the cable wins, then Wi-Fi, then Tailscale.")
+                         + "screen. With several ways available, the cable wins, then Wi-Fi, then Tailscale. "
+                         + "Staying connected in the background keeps Wingman running after you leave it "
+                         + "(with silent audio, as iOS otherwise freezes it): uses more battery.")
                 }
 
                 if !isPhone {
@@ -169,6 +175,18 @@ struct SettingsView: View {
 
                 DockStylesSection(model: model)
 
+                if let startsWithWindows = model.laptopStartsWithWindows {
+                    Section {
+                        Toggle("Start Wingman with Windows", isOn: Binding(
+                            get: { startsWithWindows }, set: { model.setStartWithWindows($0) }))
+                    } header: {
+                        Text("Laptop")
+                    } footer: {
+                        Text("Wingman starts by itself when you sign in to the laptop. "
+                             + "Also in the laptop's tray menu.")
+                    }
+                }
+
                 Section("General") {
                     Toggle("Haptics", isOn: $haptics)
                 }
@@ -177,6 +195,9 @@ struct SettingsView: View {
                     LabeledContent("Wingman", value: Bundle.main.object(forInfoDictionaryKey:
                         "CFBundleShortVersionString") as? String ?? "")
                     LabeledContent("Laptop", value: model.laptopName ?? "Not connected")
+                    if let expiry = AppExpiry.date {
+                        LabeledContent("Works until", value: expiry.formatted(date: .abbreviated, time: .shortened))
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
