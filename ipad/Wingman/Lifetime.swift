@@ -42,7 +42,8 @@ enum AppExpiry {
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
             center.removePendingNotificationRequests(withIdentifiers: reminderIds)
-            for (id, ahead) in zip(reminderIds, [warnAhead, 12 * 3600]) {
+            let aheads: [TimeInterval] = [warnAhead, 12 * 3600]
+            for (id, ahead) in zip(reminderIds, aheads) {
                 let when = date.addingTimeInterval(-ahead)
                 guard when > Date() else { continue }
                 let content = UNMutableNotificationContent()
