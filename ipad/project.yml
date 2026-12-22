@@ -58,6 +58,7 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
         NSLocalNetworkUsageDescription: Connects to Wingman on your laptop over Wi-Fi.
+        NSBluetoothAlwaysUsageDescription: Connects to the laptop when its keyboard and trackpad control the iPad.
         # announced so the laptop can find the iPad on the Wi-Fi (like AirPlay)
         NSBonjourServices:
           - _extenddisplay._tcp  # original name, kept: see StreamServer.bonjourType

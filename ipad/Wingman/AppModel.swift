@@ -67,7 +67,13 @@ final class AppModel: ObservableObject {
     /// The laptop's name (hello), for the home screen's title.
     @Published var laptopName: String?
     /// Ctrl+Alt+I is on: the laptop's keyboard and trackpad drive the iPad.
-    @Published var laptopInput = false
+    @Published var laptopInput = false {
+        didSet {
+            guard !isPhone, laptopInput != oldValue else { return }
+            if laptopInput { laptopFinder.start(laptopName: laptopName) } else { laptopFinder.stop() }
+        }
+    }
+    private let laptopFinder = LaptopFinder()
     /// The laptop's Start menu apps, for the shortcut editor (asked for with requestApps).
     @Published var laptopApps: [LaptopApp]?
     /// Laptop apps' own icons (base64 PNG; "" = none), asked for one by one (requestAppIcon).
@@ -151,6 +157,9 @@ final class AppModel: ObservableObject {
             self?.requestKeyframe()
         }
         audio.onProblem = { [weak self] text in self?.log(text) }
+        laptopFinder.report = { [weak self] text, pairingLost in
+            self?.server.send(json: ["type": "bluetooth", "text": text, "pairing_lost": pairingLost])
+        }
         dockTimer.onFinish = { [weak self] in self?.server.send(json: ["type": "timer_done"]) }
         files.attach(server)
         files.onReceived = { [weak self] url in self?.copyReceived(url) }
@@ -213,6 +222,7 @@ final class AppModel: ObservableObject {
                 guard let self else { return }
                 self.connected = false
                 self.transport = nil
+                self.laptopInput = false  // the laptop says again when it's back (hello)
                 self.saveWidgetSnapshot()  // "last seen" from now on
                 // dropped while Connect is on: it reconnects by itself, show that
                 self.connectStage = nil

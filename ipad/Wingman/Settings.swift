@@ -196,7 +196,8 @@ struct SettingsView: View {
                         "CFBundleShortVersionString") as? String ?? "")
                     LabeledContent("Laptop", value: model.laptopName ?? "Not connected")
                     if let expiry = AppExpiry.date {
-                        LabeledContent("Works until", value: expiry.formatted(date: .abbreviated, time: .shortened))
+                        LabeledContent(AppExpiry.isEstimate ? "Works until about" : "Works until",
+                                       value: expiry.formatted(date: .abbreviated, time: .shortened))
                     }
                 }
             }

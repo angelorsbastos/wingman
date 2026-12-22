@@ -26,7 +26,28 @@ if sys.argv[1:2] == ["--send"]:
 LOG = paths.DATA / "hub.log"
 
 # pythonw has no console: send prints and errors to a log file instead
-sys.stdout = sys.stderr = open(LOG, "a", encoding="utf-8", buffering=1)
+class Log:
+    """The log file, with the time in front of every line."""
+
+    def __init__(self, path):
+        self.file = open(path, "a", encoding="utf-8", buffering=1)
+        self.lock = threading.Lock()  # many threads print
+        self.line_start = True
+
+    def write(self, text):
+        with self.lock:
+            for part in text.splitlines(keepends=True):
+                if self.line_start and part.strip():
+                    self.file.write(time.strftime("%d %b %H:%M:%S  "))
+                self.file.write(part)
+                self.line_start = part.endswith("\n")
+        return len(text)
+
+    def __getattr__(self, name):  # flush, fileno, encoding…
+        return getattr(self.file, name)
+
+
+sys.stdout = sys.stderr = Log(LOG)
 print(f"\n--- started {time.strftime('%Y-%m-%d %H:%M:%S')} ---")
 # if native code crashes the process, write every thread's Python stack to the
 # log first; otherwise the hub just vanishes without a trace

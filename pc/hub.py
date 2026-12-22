@@ -610,6 +610,10 @@ def handle(session):
                 clip.from_ipad(msg)
             elif kind == "log":
                 print(f"iPad: {msg.get('text')}")
+            elif kind == "bluetooth":  # the iPad looking for the laptop during Ctrl+Alt+I
+                print(f"{session.name}, Bluetooth: {msg.get('text')}")
+                if msg.get("pairing_lost"):
+                    ipad_control.pairing_lost()
             elif kind == "keyframe":
                 if video:
                     video.keyframe()

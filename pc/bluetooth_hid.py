@@ -219,6 +219,8 @@ class BluetoothHID:
                                               f"the {name}"))
         shown = GattServiceProviderAdvertisingParameters()
         shown.is_connectable = shown.is_discoverable = True
+        hid.add_advertisement_status_changed(
+            lambda _, args: print(f"Bluetooth: advertising {args.status.name.lower()}"))
         hid.start_advertising_with_parameters(shown)
         quiet = GattServiceProviderAdvertisingParameters()
         quiet.is_connectable, quiet.is_discoverable = True, False  # published, not advertised

@@ -87,7 +87,7 @@ ALL_GLOBAL_GESTURES = 0x3F  # TouchpadGlobalGestureKinds: 3/4/5-finger swipes an
 
 POINTER_SCALE = 1.0  # laptop pointer movement -> iPad pointer movement
 SCROLL_UNIT = 40     # Windows wheel units per iPad scroll step (a mouse notch is 120)
-CONNECT_TIMEOUT = 12  # seconds to wait for the iPad before giving up
+CONNECT_TIMEOUT = 30  # seconds to wait for the iPad: Windows restarts its Bluetooth signal every ~10 s
 # mouse input this soon after the touchpad was touched is the touchpad's own
 # (taps click a moment after the finger lifts)
 TOUCHPAD_MOVE_GRACE, TOUCHPAD_CLICK_GRACE = 0.15, 0.6
@@ -114,6 +114,12 @@ def request(on):
         user32.PostThreadMessageW(_controller.thread_id, WM_REQUEST, int(bool(on)), 0)
 
 
+def pairing_lost():
+    """The app on the iPad tried, and iOS says the saved pairing is broken."""
+    if _controller:
+        _controller.pairing_lost = True
+
+
 def _tell(active):
     for listener in list(listeners):
         listener(active)
@@ -127,6 +133,7 @@ class Controller:
         self.hint = Hint()
         self.bluetooth = BluetoothHID(self._bluetooth_state)
         self.active = False
+        self.pairing_lost = False  # what the app on the iPad found out this time
         self.thread_id = None
         self.hooks = []
         self.stopping = None  # timer that turns Bluetooth off after switching back
@@ -168,6 +175,7 @@ class Controller:
         if self.stopping:
             self.stopping.cancel()  # switched back and forth quickly: keep Bluetooth on
         self.active = True
+        self.pairing_lost = False
         self.started = time.time()
         # keys Windows has seen go down (Ctrl, Alt, I): let their release reach it,
         # or Windows would think they're still held
@@ -245,15 +253,20 @@ class Controller:
             time.sleep(0.25)
             if not self.active or self.started != started or self.bluetooth.connected:
                 return
+            if self.pairing_lost:
+                break  # waiting longer won't help
         # the iPad lists the laptop under its Windows computer name
         name = os.environ.get("COMPUTERNAME", "this laptop")
         print("the iPad didn't connect over Bluetooth")
-        # usually the iPad's saved pairing no longer matches the laptop (often
-        # after the laptop restarts): only a fresh pairing on both sides fixes it
-        self._leave(f"The iPad didn't connect. If its Bluetooth is on, pair again: on the iPad, "
-                    f"Settings > Bluetooth > (i) next to “{name}” > Forget This Device; on the laptop, "
-                    f"Bluetooth & devices > the iPad > Remove device. Then Ctrl+Alt+I and tap “{name}” "
-                    f"on the iPad.", seconds=20)
+        if self.pairing_lost:
+            self._leave(f"The iPad's Bluetooth pairing is broken, pair again: on the iPad, "
+                        f"Settings > Bluetooth > (i) next to “{name}” > Forget This Device; on the laptop, "
+                        f"Bluetooth & devices > the iPad > Remove device. Then Ctrl+Alt+I and tap “{name}” "
+                        f"on the iPad.", seconds=20)
+        else:  # often it connects the next time, without pairing again
+            self._leave(f"The iPad didn't connect. Unlock it, open Wingman on it and press Ctrl+Alt+I again. "
+                        f"If that doesn't help, tap “{name}” in the iPad's Settings > Bluetooth while this "
+                        f"says Connecting.", seconds=12)
 
     def _stay_in_front(self):
         """Windows only hands gestures to the app in front; if something else

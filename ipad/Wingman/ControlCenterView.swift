@@ -10,13 +10,15 @@ struct ControlCenterView: View {
     @ObservedObject var history: ClipboardHistory
     @ObservedObject var files: FileTransfers
     @State private var showingConnection = false
+    /// Read in body so the banner goes away as soon as "I refreshed it" is tapped.
+    @AppStorage(AppExpiry.refreshedKey) private var refreshedAt = 0.0
 
     private var gap: CGFloat { Theme.gap }
 
     var body: some View {
         VStack(alignment: .leading, spacing: isPhone ? 14 : 18) {
             header
-            if AppExpiry.needsWarning {
+            if refreshedAt >= 0, AppExpiry.needsWarning {
                 expiryBanner
             }
             if isPhone {
@@ -64,11 +66,15 @@ struct ControlCenterView: View {
     private var expiryBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "clock.badge.exclamationmark")
-            Text("Wingman stops opening \(AppExpiry.remainingText). Connect LocalDevVPN, open SideStore "
-                 + "and tap Refresh All.")
+            Text("Wingman \(AppExpiry.isEstimate ? "may stop" : "stops") opening \(AppExpiry.remainingText). "
+                 + "Connect LocalDevVPN, open SideStore and tap Refresh All.")
                 .font(.callout.weight(.medium))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            Button("I refreshed it") { AppExpiry.markRefreshed() }
+                .font(.callout.weight(.semibold))
+                .buttonStyle(.bordered)
+                .fixedSize()
         }
         .foregroundStyle(Theme.onText)
         .padding(12)
