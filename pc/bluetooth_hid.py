@@ -100,7 +100,18 @@ TRACKPAD_MAP = [
 ]
 
 
+# Wingman's own service, with one protected value that the app on the iPad reads
+# (iOS hides the keyboard service from apps). Read = the pairing itself works. If
+# the iPad then still doesn't use the keyboard, it has the laptop saved as
+# something else than a keyboard, and only pairing again during Ctrl+Alt+I helps.
+WAKE_SERVICE = uuid.UUID("7d1c5b0e-3f0a-4b57-9a53-6c1f2a9e4d10")
+WAKE_VALUE = uuid.UUID("7d1c5b0e-3f0a-4b57-9a53-6c1f2a9e4d11")
+PAIRING_WORKS = "connection is encrypted"
+
+
 def _ble(short):
+    if isinstance(short, uuid.UUID):
+        return short
     return uuid.UUID(f"0000{short:04x}-0000-1000-8000-00805f9b34fb")
 
 
@@ -124,6 +135,7 @@ class BluetoothHID:
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, name="bluetooth", daemon=True).start()
         self.providers = []
+        self.pairing_works = False  # the app on the iPad read WAKE_VALUE this time
         self.keyboard = self.mouse = None
         self.keys = asyncio.Queue()  # only touched on the loop
         self.lock = threading.Lock()
@@ -179,13 +191,14 @@ class BluetoothHID:
     async def _start(self, trackpad):
         if self.providers:
             return
+        self.pairing_works = False
         self.on_state("starting", None)
         report_map = bytes(KEYBOARD_MAP + (TRACKPAD_MAP if trackpad else MOUSE_MAP))
         try:
             hid = await self._provider(0x1812)
             s = hid.service
             await self._add(s, 0x2A4A, P.READ, [0x11, 0x01, 0x00, 0x02])  # HID information
-            await self._add(s, 0x2A4B, P.READ, report_map)
+            await self._add(s, 0x2A4B, P.READ, report_map, seen="iPad reads what the keyboard/trackpad can do")
             await self._add(s, 0x2A4C, P.WRITE_WITHOUT_RESPONSE)             # control point
             await self._add(s, 0x2A4E, P.READ | P.WRITE_WITHOUT_RESPONSE, [0x01])  # protocol mode: report
             self.keyboard = await self._add(s, 0x2A4D, P.READ | P.NOTIFY, [0] * 8, reference=[1, 1])
@@ -204,6 +217,8 @@ class BluetoothHID:
                 await self._add(s, 0x2A33, P.READ | P.NOTIFY, [0] * 3)               # boot mouse in
             battery = await self._provider(0x180F)
             await self._add(battery.service, 0x2A19, P.READ | P.NOTIFY, [100], encrypted=False)
+            wake = await self._provider(WAKE_SERVICE)
+            await self._add(wake.service, WAKE_VALUE, P.READ, [1], seen=PAIRING_WORKS)
         except OSError as e:
             await self._stop()
             self.on_state("error", str(e))
@@ -225,6 +240,7 @@ class BluetoothHID:
         quiet = GattServiceProviderAdvertisingParameters()
         quiet.is_connectable, quiet.is_discoverable = True, False  # published, not advertised
         battery.start_advertising_with_parameters(quiet)
+        wake.start_advertising_with_parameters(quiet)
         self.sender = asyncio.ensure_future(self._send_reports())
         self._report_state()
 
@@ -276,17 +292,17 @@ class BluetoothHID:
         self.providers.append(result.service_provider)
         return result.service_provider
 
-    async def _add(self, service, short, props, value=b"", encrypted=True, reference=None):
+    async def _add(self, service, short, props, value=b"", encrypted=True, reference=None, seen=None):
         params = GattLocalCharacteristicParameters()
         params.characteristic_properties = props
         level = GattProtectionLevel.ENCRYPTION_REQUIRED if encrypted else GattProtectionLevel.PLAIN
         params.read_protection_level = params.write_protection_level = level
         result = await service.create_characteristic_async(_ble(short), params)
         if result.error != BluetoothError.SUCCESS:
-            raise OSError(f"Windows refused Bluetooth part {short:04x} ({BluetoothError(result.error).name})")
+            raise OSError(f"Windows refused Bluetooth part {_ble(short)} ({BluetoothError(result.error).name})")
         characteristic = result.characteristic
         if props & P.READ:
-            characteristic.add_read_requested(self._answer_reads(bytes(value)))
+            characteristic.add_read_requested(self._answer_reads(bytes(value), seen))
         if props & (P.WRITE | P.WRITE_WITHOUT_RESPONSE):
             characteristic.add_write_requested(self._accept_writes)
         if reference is not None:
@@ -296,8 +312,13 @@ class BluetoothHID:
             await characteristic.create_descriptor_async(_ble(0x2908), descriptor)  # report reference
         return characteristic
 
-    def _answer_reads(self, value):
+    def _answer_reads(self, value, seen=None):
+        """seen: what to log when the iPad reads this (diagnostics)."""
         def handler(_sender, args):
+            if seen == PAIRING_WORKS:
+                self.pairing_works = True
+            if seen:
+                print(f"Bluetooth: {seen}")
             deferral = args.get_deferral()
 
             async def answer():

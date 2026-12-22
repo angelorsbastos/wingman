@@ -258,11 +258,12 @@ class Controller:
         # the iPad lists the laptop under its Windows computer name
         name = os.environ.get("COMPUTERNAME", "this laptop")
         print("the iPad didn't connect over Bluetooth")
-        if self.pairing_lost:
-            self._leave(f"The iPad's Bluetooth pairing is broken, pair again: on the iPad, "
+        if self.pairing_lost or self.bluetooth.pairing_works:
+            # the pairing is gone, or it works but not as a keyboard
+            self._leave(f"The iPad no longer sees the laptop as a keyboard, pair again: on the iPad, "
                         f"Settings > Bluetooth > (i) next to “{name}” > Forget This Device; on the laptop, "
-                        f"Bluetooth & devices > the iPad > Remove device. Then Ctrl+Alt+I and tap “{name}” "
-                        f"on the iPad.", seconds=20)
+                        f"Bluetooth & devices > the iPad > Remove device. Then press Ctrl+Alt+I first, and "
+                        f"while this says Connecting, tap “{name}” on the iPad.", seconds=20)
         else:  # often it connects the next time, without pairing again
             self._leave(f"The iPad didn't connect. Unlock it, open Wingman on it and press Ctrl+Alt+I again. "
                         f"If that doesn't help, tap “{name}” in the iPad's Settings > Bluetooth while this "
